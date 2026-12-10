@@ -80,3 +80,22 @@ def test_an_unhandled_error_logs_its_type_and_a_500_but_not_its_message(
     assert line["status"] == "500"
     assert line["failure_type"] == "RuntimeError"
     assert "Marie Curie" not in caplog.text
+
+
+def test_uploading_the_sample_logs_none_of_its_values_reasons_or_filename(
+    client, upload, claude, caplog
+):
+    caplog.set_level(logging.DEBUG)
+    _, headers = register(client)
+
+    order = upload(headers, filename="marie-curie-order.pdf").json()
+    client.get(f"/orders/{order['id']}", headers=headers)
+    client.get("/orders", headers=headers)
+
+    reasons = [reason for field in order["fields"].values() for reason in field["reasons"]]
+    assert reasons
+    phi = ["Marie", "Curie", "12/05/1900", "Arjun Raj", "9182734556", "marie-curie-order", *reasons]
+    assert [record.getMessage() for record in caplog.records if record.name == "app.requests"]
+    logged = caplog.text.lower()
+    for text in phi:
+        assert text.lower() not in logged

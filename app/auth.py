@@ -1,10 +1,11 @@
 import os
+import uuid
 from datetime import datetime, timedelta, timezone
 
 import bcrypt
 import jwt
 from fastapi import APIRouter, Depends, HTTPException, status
-from fastapi.security import OAuth2PasswordRequestForm
+from fastapi.security import OAuth2PasswordBearer, OAuth2PasswordRequestForm
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -15,6 +16,7 @@ from app.models import User
 TOKEN_LIFETIME = timedelta(minutes=60)
 
 router = APIRouter(prefix="/auth", tags=["auth"])
+bearer_token = OAuth2PasswordBearer(tokenUrl="/auth/login")
 
 
 class Registration(BaseModel):
@@ -53,3 +55,17 @@ def login(form: OAuth2PasswordRequestForm = Depends(), session: Session = Depend
     if user is None or not bcrypt.checkpw(form.password.encode(), user.password_hash.encode()):
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Incorrect email or password")
     return Token(access_token=issue_token(user), token_type="bearer")
+
+
+def current_user(token: str = Depends(bearer_token), session: Session = Depends(get_session)) -> User:
+    unauthorized = HTTPException(
+        status.HTTP_401_UNAUTHORIZED, "Invalid or expired token", headers={"WWW-Authenticate": "Bearer"}
+    )
+    try:
+        claims = jwt.decode(token, os.environ["JWT_SECRET"], algorithms=["HS256"])
+        user = session.get(User, uuid.UUID(claims["sub"]))
+    except (jwt.InvalidTokenError, KeyError, ValueError):
+        raise unauthorized
+    if user is None:
+        raise unauthorized
+    return user

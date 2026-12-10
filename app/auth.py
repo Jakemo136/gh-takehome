@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordBearer, OAuth2PasswordRequestForm
 from pydantic import BaseModel, Field
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.db import get_session
@@ -45,7 +46,11 @@ def register(registration: Registration, session: Session = Depends(get_session)
     password_hash = bcrypt.hashpw(registration.password.encode(), bcrypt.gensalt()).decode()
     user = User(email=registration.email, password_hash=password_hash)
     session.add(user)
-    session.commit()
+    try:
+        session.commit()
+    except IntegrityError:
+        session.rollback()
+        raise HTTPException(status.HTTP_409_CONFLICT, "Email already registered")
     return RegisteredUser(id=str(user.id), email=user.email)
 
 

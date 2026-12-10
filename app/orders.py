@@ -43,7 +43,7 @@ NonEmpty = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)
 
 
 class FieldValues(BaseModel):
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="forbid", json_schema_extra={"examples": [{"patient_first_name": "Marie"}]})
 
     patient_first_name: Optional[NonEmpty] = None
     patient_last_name: Optional[NonEmpty] = None
@@ -132,7 +132,12 @@ def get_order(order: Order = Depends(owned_order)):
     return order
 
 
-@router.patch("/{order_id}", response_model=OrderOut)
+@router.patch(
+    "/{order_id}",
+    response_model=OrderOut,
+    description="Send only the Fields you change; the rest are left as they are. "
+    "Each changed Field becomes user-sourced and its Checks rerun on the new value.",
+)
 def patch_order(
     patch: FieldValues,
     order: Order = Depends(owned_order),

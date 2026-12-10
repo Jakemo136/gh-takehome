@@ -12,8 +12,8 @@ from sqlalchemy.orm import Session
 
 from app.auth import current_user
 from app.db import get_session
-from app.extractor import extract
-from app.fields import build_fields, needs_review
+from app.extractor import ExtractionFailed, extract
+from app.fields import build_fields, failed_fields, needs_review
 from app.models import Order, User, utc_now
 
 router = APIRouter(prefix="/orders", tags=["orders"])
@@ -86,7 +86,10 @@ def upload(
     if not pdf.startswith(b"%PDF-"):
         raise HTTPException(status.HTTP_415_UNSUPPORTED_MEDIA_TYPE, "The file is not a PDF.")
     page_count = count_pages(pdf)
-    fields = build_fields(extract(pdf))
+    try:
+        fields = build_fields(extract(pdf))
+    except ExtractionFailed as failure:
+        fields = failed_fields(str(failure))
     order = Order(
         owner_id=user.id,
         filename=file.filename,

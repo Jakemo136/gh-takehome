@@ -199,3 +199,31 @@ def test_checks_run_on_every_occurrence_even_when_they_conflict(order_from):
     assert '"12/05/1950", "2/30/24"' in conflict
     assert '"2/30/24"' in impossible
     assert '"2/30/24"' in two_digit_year
+
+
+@pytest.mark.parametrize(("first", "last"), [("José", "Núñez"), ("Mary-Kate", "O'Brien"), ("J.", "St. John")])
+def test_a_name_of_letters_spaces_hyphens_apostrophes_and_periods_is_not_flagged(order_from, first, last):
+    fields = order_from(patient_name=[name_occurrence(f"{first} {last}", first=first, last=last)])["fields"]
+
+    assert fields["patient_first_name"]["value"] == first
+    assert fields["patient_first_name"]["flagged"] is False
+    assert fields["patient_last_name"]["value"] == last
+    assert fields["patient_last_name"]["flagged"] is False
+
+
+def test_a_patient_name_with_a_digit_is_flagged_and_kept(order_from):
+    fields = order_from(patient_name=[name_occurrence("Mar1e Curie", first="Mar1e", last="Curie")])["fields"]
+
+    first = fields["patient_first_name"]
+    assert first["value"] == "Mar1e"
+    [reason] = first["reasons"]
+    assert '"Mar1e"' in reason
+    assert fields["patient_last_name"]["flagged"] is False
+
+
+def test_an_ordering_provider_name_with_a_symbol_is_flagged(order_from):
+    field = order_from(ordering_provider_name=[occurrence("Arjun Raj; MD")])["fields"]["ordering_provider_name"]
+
+    assert field["value"] == "Arjun Raj; MD"
+    [reason] = field["reasons"]
+    assert '"Arjun Raj; MD"' in reason

@@ -16,7 +16,7 @@ cd gh-takehome
 cp .env.example .env
 # fill in ANTHROPIC_API_KEY, DATABASE_URL and JWT_SECRET in .env
 uv sync
-uv run --env-file .env --with uvicorn uvicorn app.main:app --reload
+uv run --env-file .env uvicorn app.main:app --reload
 ```
 
 Open http://127.0.0.1:8000/docs. Tables are created on first start.

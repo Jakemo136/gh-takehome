@@ -63,6 +63,8 @@ def upload(
     session: Session = Depends(get_session),
 ):
     pdf = file.file.read()
+    if not pdf.startswith(b"%PDF-"):
+        raise HTTPException(status.HTTP_415_UNSUPPORTED_MEDIA_TYPE, "The file is not a PDF.")
     page_count = len(PdfReader(io.BytesIO(pdf)).pages)
     fields = build_fields(extract(pdf))
     order = Order(

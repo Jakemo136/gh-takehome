@@ -4,7 +4,7 @@ from datetime import datetime, timedelta, timezone
 
 import bcrypt
 import jwt
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.security import OAuth2PasswordBearer, OAuth2PasswordRequestForm
 from pydantic import BaseModel, Field
 from sqlalchemy import select
@@ -62,7 +62,9 @@ def login(form: OAuth2PasswordRequestForm = Depends(), session: Session = Depend
     return Token(access_token=issue_token(user), token_type="bearer")
 
 
-def current_user(token: str = Depends(bearer_token), session: Session = Depends(get_session)) -> User:
+def current_user(
+    request: Request, token: str = Depends(bearer_token), session: Session = Depends(get_session)
+) -> User:
     unauthorized = HTTPException(
         status.HTTP_401_UNAUTHORIZED, "Invalid or expired token", headers={"WWW-Authenticate": "Bearer"}
     )
@@ -73,4 +75,5 @@ def current_user(token: str = Depends(bearer_token), session: Session = Depends(
         raise unauthorized
     if user is None:
         raise unauthorized
+    request.state.user_id = str(user.id)
     return user

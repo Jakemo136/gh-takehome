@@ -5,4 +5,6 @@ node_modules/
 .DS_Store
 .claude/settings.local.json
 *.pdf
-.scratch/
+.scratch/**
+!.scratch/**/
+!.scratch/**/*.md

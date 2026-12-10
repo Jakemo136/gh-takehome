@@ -12,11 +12,14 @@ from sqlalchemy.orm import Session
 
 from app.auth import current_user
 from app.db import get_session
-from app.extractor import extract
-from app.fields import build_fields, needs_review
+from app.extractor import ExtractionFailed, extract
+from app.fields import build_fields, failed_fields, needs_review
 from app.models import Order, User, utc_now
 
 router = APIRouter(prefix="/orders", tags=["orders"])
+
+# Vercel refuses request bodies over 4.5 MB at its edge, before the app runs.
+MAX_UPLOAD_BYTES = 4_400_000
 
 
 class OrderOut(BaseModel):
@@ -56,6 +59,19 @@ def owned_order(
     return order
 
 
+def count_pages(pdf: bytes) -> int:
+    """Open leniently so slightly malformed or empty-password EHR exports still count.
+
+    pypdf's defaults are already non-strict and try the empty password on an
+    encrypted file, so a file locked with a real password fails on its pages.
+    """
+    try:
+        return len(PdfReader(io.BytesIO(pdf), strict=False).pages)
+    # Malformed input surfaces as KeyError, ValueError and others, not only PdfReadError.
+    except Exception:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "The PDF's pages can't be read.")
+
+
 @router.post("/upload", status_code=status.HTTP_201_CREATED, response_model=OrderOut)
 def upload(
     request: Request,
@@ -63,9 +79,18 @@ def upload(
     user: User = Depends(current_user),
     session: Session = Depends(get_session),
 ):
-    pdf = file.file.read()
-    page_count = len(PdfReader(io.BytesIO(pdf)).pages)
-    fields = build_fields(extract(pdf))
+    pdf = file.file.read(MAX_UPLOAD_BYTES + 1)
+    if len(pdf) > MAX_UPLOAD_BYTES:
+        raise HTTPException(
+            status.HTTP_413_CONTENT_TOO_LARGE, "The file is over 4.4 MB. Upload a smaller PDF."
+        )
+    if not pdf.startswith(b"%PDF-"):
+        raise HTTPException(status.HTTP_415_UNSUPPORTED_MEDIA_TYPE, "The file is not a PDF.")
+    page_count = count_pages(pdf)
+    try:
+        fields = build_fields(extract(pdf))
+    except ExtractionFailed as failure:
+        fields = failed_fields(str(failure))
     order = Order(
         owner_id=user.id,
         filename=file.filename,

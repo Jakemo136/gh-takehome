@@ -72,3 +72,9 @@ def _quoted(texts) -> str:
 def _as_dicts(occurrences: list[Occurrence]) -> list[dict]:
     """Drop the labeled name parts so every Occurrence has the API's five keys."""
     return [o.model_dump(include=set(Occurrence.model_fields)) for o in occurrences]
+
+
+def failed_fields(why: str) -> dict:
+    """The five Fields of an Order whose extraction failed: all null, each Flagged saying why."""
+    reason = f"Extraction failed because {why}. Read this value from the document."
+    return {name: _flagged([], reason) for name in FIELD_NAMES}

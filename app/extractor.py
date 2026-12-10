@@ -3,9 +3,14 @@ import os
 from typing import List, Optional
 
 import anthropic
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, ValidationError
 
 MODEL = "claude-opus-5-5"
+
+# Two attempts of 120 s fit inside Vercel's 300 s function duration with
+# room for backoff, the PDF read and the database write. Measured extraction is under 10 s.
+TIMEOUT_SECONDS = 120.0
+MAX_RETRIES = 1
 
 PROMPT = """You transcribe values from a faxed DME order. Return every place each value appears.
 
@@ -44,31 +49,54 @@ class Extraction(BaseModel):
     ordering_provider_npi: List[Occurrence]
 
 
+class ExtractionFailed(Exception):
+    """Claude gave no usable Extraction. The message says why in general terms, never with document content."""
+
+
 def extract(pdf: bytes) -> Extraction:
-    """Send the PDF to Claude and return its Occurrences, validated against Extraction."""
-    response = anthropic.Anthropic().messages.create(
-        model=MODEL,
-        max_tokens=16000,
-        output_config={
-            "effort": os.environ.get("EXTRACTION_EFFORT") or "medium",
-            "format": {"type": "json_schema", "schema": Extraction.model_json_schema()},
-        },
-        messages=[
-            {
-                "role": "user",
-                "content": [
-                    {
-                        "type": "document",
-                        "source": {
-                            "type": "base64",
-                            "media_type": "application/pdf",
-                            "data": base64.standard_b64encode(pdf).decode(),
+    """Send the PDF to Claude and return its Occurrences, validated against Extraction.
+
+    Raises ExtractionFailed on a refusal that survives the fallback, a timeout,
+    an API error, or output that isn't a valid Extraction.
+    """
+    client = anthropic.Anthropic(timeout=TIMEOUT_SECONDS, max_retries=MAX_RETRIES)
+    try:
+        response = client.beta.messages.create(
+            model=MODEL,
+            max_tokens=16000,
+            betas=["server-side-fallback-2026-07-01"],
+            fallbacks="default",
+            output_config={
+                "effort": os.environ.get("EXTRACTION_EFFORT") or "medium",
+                "format": {"type": "json_schema", "schema": Extraction.model_json_schema()},
+            },
+            messages=[
+                {
+                    "role": "user",
+                    "content": [
+                        {
+                            "type": "document",
+                            "source": {
+                                "type": "base64",
+                                "media_type": "application/pdf",
+                                "data": base64.standard_b64encode(pdf).decode(),
+                            },
                         },
-                    },
-                    {"type": "text", "text": PROMPT},
-                ],
-            }
-        ],
-    )
-    text = next(block.text for block in response.content if block.type == "text")
-    return Extraction.model_validate_json(text)
+                        {"type": "text", "text": PROMPT},
+                    ],
+                }
+            ],
+        )
+    except anthropic.APITimeoutError as error:
+        raise ExtractionFailed("Claude did not answer in time") from error
+    except anthropic.APIError as error:
+        raise ExtractionFailed("the Claude API returned an error") from error
+    if response.stop_reason == "refusal":
+        raise ExtractionFailed("Claude declined to read the document")
+    text = next((block.text for block in response.content if block.type == "text"), None)
+    if text is None:
+        raise ExtractionFailed("Claude returned no text")
+    try:
+        return Extraction.model_validate_json(text)
+    except ValidationError as error:
+        raise ExtractionFailed("Claude's answer was not in the expected format") from error

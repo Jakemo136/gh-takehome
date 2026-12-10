@@ -5,7 +5,7 @@ from pathlib import Path
 
 import psycopg
 import pytest
-from anthropic.resources.messages import Messages
+from anthropic.resources.beta.messages import Messages
 from anthropic.types import Message, TextBlock, Usage
 from fastapi.testclient import TestClient
 from pypdf import PdfWriter

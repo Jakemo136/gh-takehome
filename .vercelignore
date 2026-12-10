@@ -1,0 +1,8 @@
+.env
+.env.*
+!.env.example
+*.pdf
+.scratch
+.claude
+tests
+docs

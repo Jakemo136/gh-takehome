@@ -8,3 +8,7 @@ node_modules/
 .scratch/**
 !.scratch/**/
 !.scratch/**/*.md
+.vercel
+.env*
+!.env.example
+.claude/worktrees/

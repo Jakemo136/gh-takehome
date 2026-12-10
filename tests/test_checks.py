@@ -110,3 +110,90 @@ def test_a_9_leading_npi_with_a_good_check_digit_is_flagged_only_for_range(order
     [reason] = field["reasons"]
     assert '"9182734555"' in reason
     assert "outside the issued range" in reason
+
+
+def dob(order_from, *texts):
+    return order_from(patient_dob=[occurrence(text) for text in texts])["fields"]["patient_dob"]
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["12/5/1950", "12/05/1950", "12-5-1950", "1950-12-05", "Dec 5, 1950", "December 5 1950", "5 Dec 1950", "05-DEC-1950"],
+)
+def test_a_date_of_birth_in_an_accepted_format_is_not_flagged(order_from, text):
+    field = dob(order_from, text)
+
+    assert field["value"] == text
+    assert field["flagged"] is False
+    assert field["reasons"] == []
+
+
+def test_the_sample_date_of_birth_is_flagged_for_age_and_kept_as_printed(order_from):
+    order = order_from(patient_dob=[occurrence("12/05/1900"), occurrence("12/05/1900", page=2)])
+
+    field = order["fields"]["patient_dob"]
+    assert field["value"] == "12/05/1900"
+    assert field["flagged"] is True
+    [reason] = field["reasons"]
+    assert '"12/05/1900"' in reason
+    assert "126" in reason
+    assert "120" in reason
+    assert order["needs_review"] is True
+
+
+def test_an_impossible_date_is_flagged_and_kept_as_printed(order_from):
+    field = dob(order_from, "2/30/24")
+
+    assert field["value"] == "2/30/24"
+    impossible, two_digit_year = field["reasons"]
+    assert '"2/30/24"' in impossible
+    assert "not a real calendar date" in impossible
+    assert "two-digit year" in two_digit_year
+
+
+def test_a_two_digit_year_is_flagged(order_from):
+    field = dob(order_from, "12/5/50")
+
+    assert field["value"] == "12/5/50"
+    [reason] = field["reasons"]
+    assert '"12/5/50"' in reason
+    assert "two-digit year" in reason
+
+
+def test_a_date_of_birth_after_today_is_flagged(order_from):
+    field = dob(order_from, "12/11/2026")
+
+    [reason] = field["reasons"]
+    assert '"12/11/2026"' in reason
+    assert "after today" in reason
+
+
+def test_a_date_of_birth_of_today_is_not_flagged(order_from):
+    assert dob(order_from, "12/10/2026")["flagged"] is False
+
+
+def test_an_age_of_exactly_120_is_not_flagged_and_121_is(order_from):
+    assert dob(order_from, "12/10/1906")["flagged"] is False
+
+    [reason] = dob(order_from, "12/10/1905")["reasons"]
+    assert "121" in reason
+
+
+@pytest.mark.parametrize("text", ["next Tuesday", "05/12", "1950/12/05", "Decembre 5 1950"])
+def test_a_date_of_birth_in_no_accepted_format_is_flagged(order_from, text):
+    field = dob(order_from, text)
+
+    assert field["value"] == text
+    [reason] = field["reasons"]
+    assert f'"{text}"' in reason
+    assert "not in a date format" in reason
+
+
+def test_checks_run_on_every_occurrence_even_when_they_conflict(order_from):
+    field = dob(order_from, "12/05/1950", "2/30/24")
+
+    assert field["value"] is None
+    conflict, impossible, two_digit_year = field["reasons"]
+    assert '"12/05/1950", "2/30/24"' in conflict
+    assert '"2/30/24"' in impossible
+    assert '"2/30/24"' in two_digit_year

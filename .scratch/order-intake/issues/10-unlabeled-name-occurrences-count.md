@@ -4,8 +4,8 @@
 
 **Blocked by:** None. Held until every spec ticket has merged, per the frontier rule for non-Must findings.
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 Source: /pr-grade on frontier 2 (b8b5ee3..3acffee), app/fields.py:45-46. `_name_part` keeps only labeled parts, so "Marie Curie" labeled plus "Pierre Curie" unlabeled saves first name "Marie" unflagged. Ticket 05 compares labeled parts only and would not catch it.
 
-- [ ] [Should] A labeled name plus an unlabeled Occurrence whose full text disagrees leaves both name Fields null and Flagged, quoting each printed name
+- [x] [Should] A labeled name plus an unlabeled Occurrence whose full text disagrees leaves both name Fields null and Flagged, quoting each printed name

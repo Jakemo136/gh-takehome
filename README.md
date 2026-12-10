@@ -56,6 +56,7 @@ On the sample fax, the five Fields come back like this:
 4. Plain Python turns Occurrences into Fields. No Occurrence means null and Flagged. Occurrences that disagree mean null and Flagged, quoting each one. Agreement ignores what doesn't change meaning: case, punctuation, titles and credentials in names, date format, and dashes in an NPI. An agreeing Field keeps the first Occurrence's text as printed. A patient name is split into first and last only where the document labels the parts.
 5. Deterministic Checks run on every value: NPI length, Luhn with the `80840` prefix and issued range; date of birth format, real calendar date, not in the future, age 120 or under. A failed Check Flags the Field with a Reason and leaves the value as printed. An Occurrence Claude scores under 0.7 Confidence Flags its Field too, with Claude's own note on what made it unsure as the Reason.
 6. The Order is saved with `needs_review` set when any Field is Flagged. If Claude refuses, times out or returns something invalid, the Order is still saved with all five Fields Flagged, so nothing uploaded disappears.
+7. A reviewer fixes a value with `PATCH`. The Field becomes `source: user`, its Checks rerun on the new value, and its other Flags clear, so a typed value that passes leaves review and a mistyped NPI stays Flagged.
 
 ## Config
 
@@ -77,7 +78,6 @@ On the sample fax, the five Fields come back like this:
 
 ## Cut from MVP
 
-- **Re-checking after an edit.** PATCH replaces a value but keeps its Flags and Reasons and doesn't rerun the Checks. Cut for time.
 - **NPPES registry lookup.** It is the only way to catch a wrong NPI that passes every Check, and the first thing I'd add. Cut because it adds a network dependency.
 - **Storing the PDF for review.** Needs private blob storage and an authorized download route. Each Occurrence carries its page number meanwhile.
 - **Signature date as a sixth Field.** Not one of the brief's five Fields.

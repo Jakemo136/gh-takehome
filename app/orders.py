@@ -4,7 +4,7 @@ import uuid
 from datetime import datetime, timezone
 from typing import Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query, UploadFile, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, UploadFile, status
 from pydantic import BaseModel, field_validator
 from pypdf import PdfReader
 from sqlalchemy import select
@@ -58,6 +58,7 @@ def owned_order(
 
 @router.post("/upload", status_code=status.HTTP_201_CREATED, response_model=OrderOut)
 def upload(
+    request: Request,
     file: UploadFile,
     user: User = Depends(current_user),
     session: Session = Depends(get_session),
@@ -74,6 +75,7 @@ def upload(
     )
     session.add(order)
     session.commit()
+    request.state.needs_review = order.needs_review
     return order
 
 

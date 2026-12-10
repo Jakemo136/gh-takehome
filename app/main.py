@@ -4,6 +4,7 @@ from fastapi import FastAPI
 
 from app import auth, orders
 from app.db import create_tables
+from app.logs import log_request
 
 
 @asynccontextmanager
@@ -13,6 +14,7 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(lifespan=lifespan)
+app.middleware("http")(log_request)
 app.include_router(auth.router)
 app.include_router(orders.router)
 

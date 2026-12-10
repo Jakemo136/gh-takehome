@@ -7,6 +7,11 @@ from pydantic import BaseModel, ConfigDict
 
 MODEL = "claude-opus-5-5"
 
+# Two attempts of 120 s fit inside Vercel's 300 s function duration with
+# room for backoff, the PDF read and the database write. Measured extraction is under 10 s.
+TIMEOUT_SECONDS = 120.0
+MAX_RETRIES = 1
+
 PROMPT = """You transcribe values from a faxed DME order. Return every place each value appears.
 
 Rules:
@@ -46,9 +51,12 @@ class Extraction(BaseModel):
 
 def extract(pdf: bytes) -> Extraction:
     """Send the PDF to Claude and return its Occurrences, validated against Extraction."""
-    response = anthropic.Anthropic().messages.create(
+    client = anthropic.Anthropic(timeout=TIMEOUT_SECONDS, max_retries=MAX_RETRIES)
+    response = client.beta.messages.create(
         model=MODEL,
         max_tokens=16000,
+        betas=["server-side-fallback-2026-07-01"],
+        fallbacks="default",
         output_config={
             "effort": os.environ.get("EXTRACTION_EFFORT") or "medium",
             "format": {"type": "json_schema", "schema": Extraction.model_json_schema()},

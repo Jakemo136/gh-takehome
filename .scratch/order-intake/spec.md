@@ -271,7 +271,7 @@ Each was decided without full information, and each can be revisited.
 11. **Registration is open.** Anyone with the URL can upload and spend API credits. A spending cap on the API key in the Claude Console is the control.
 12. **The PDF isn't stored.** Occurrence page numbers are what a reviewer has to go on until private storage lands.
 13. **"Today" is the server's UTC date.**
-14. **Vercel's limits are from recall:** 4.5 MB per request body and a 300 s function duration with Fluid compute. Both get checked at the first deploy. Measured extraction time is under 10 s.
+14. **Vercel's limits, checked against Vercel's docs on 2026-12-10:** a 4.5 MB request body on every plan, over which Vercel returns 413 `FUNCTION_PAYLOAD_TOO_LARGE`. The 20 MiB beta needs Fluid compute plus the 4 GB memory size, which Hobby can't select. On Hobby with Fluid compute, which is on by default for projects created since April 2025, the function duration is 300 s default and maximum. Current docs give no figures for Hobby without Fluid compute; Vercel's May 2024 changelog put that maximum at 60 s. Measured extraction time is under 10 s, inside either. `vercel inspect <deployment-url> --json` shows the deployed `timeout`. Sources: [function limits](https://vercel.com/docs/functions/limitations), [configuring duration](https://vercel.com/docs/functions/configuring-functions/duration), [Fluid compute](https://vercel.com/docs/fluid-compute), [2024 changelog](https://vercel.com/changelog/vercel-functions-for-hobby-can-now-run-up-to-60-seconds).
 15. **The repo becomes public just before submission,** with the exported agent session committed under `docs/sessions/`.
 
 ## Further Notes

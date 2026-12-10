@@ -4,7 +4,7 @@ An API that reads a faxed DME order PDF with Claude, checks what it read, and sa
 
 Live: https://gh-takehome.vercel.app/docs
 
-The hard part of this brief isn't reading a PDF. Claude does that well. It's what to do when the document is wrong, unclear or contradicts itself, which the sample does on purpose: the patient is 126, the NPI fails its own check digit, and the signature is dated February 30th. This service never fixes a value and never fills one in. It saves what is printed, Flags anything that fails a Check or disagrees with itself, and says why in a plain sentence. A person decides what to do about it.
+The hard part of this brief isn't reading a PDF. Claude does that well. It's what to do when the document is wrong, unclear or contradicts itself, which the sample does on purpose: the patient is 126 years old, the NPI fails its own check digit, and the signature is dated February 30th. This service never fixes a value and never fills one in. It saves what is printed, Flags anything that fails a Check or disagrees with itself, and says why in a plain sentence. A person decides what to do about it.
 
 ## Install
 
@@ -64,7 +64,7 @@ On the sample fax, the five Fields come back like this:
 | `ANTHROPIC_API_KEY` | Key for the extraction call |
 | `DATABASE_URL` | Postgres connection string. Neon's pooled URL in production |
 | `JWT_SECRET` | Signs the HS256 login tokens, which last 60 minutes |
-| `EXTRACTION_EFFORT` | Claude effort level. Defaults to `medium` |
+| `EXTRACTION_EFFORT` | Claude effort level. Defaults to `medium`, messy PDFs may necessitate `high` pending tests |
 
 ## Decisions
 
@@ -77,6 +77,9 @@ On the sample fax, the five Fields come back like this:
 
 ## Cut from MVP
 
+- **Format-aware agreement.** `12/5/1900` and `12/05/1900`, or "Dr. Arjun Raj" and "Arjun Raj D.P.M", count as a conflict and get Flagged. Cut for time, and it errs toward review, never toward a wrong value.
+- **Flags on low Confidence.** Every Occurrence carries Claude's Confidence, with a note when it is under 0.7, but nothing Flags on it yet. Cut for time.
+- **Re-checking after an edit.** PATCH replaces a value but keeps its Flags and Reasons and doesn't rerun the Checks. Cut for time.
 - **NPPES registry lookup.** It is the only way to catch a wrong NPI that passes every Check, and the first thing I'd add. Cut because it adds a network dependency.
 - **Storing the PDF for review.** Needs private blob storage and an authorized download route. Each Occurrence carries its page number meanwhile.
 - **Signature date as a sixth Field.** Not one of the brief's five Fields.
@@ -91,7 +94,6 @@ On the sample fax, the five Fields come back like this:
 - **Claude can still normalize or invent a value** despite the prompt, and nothing re-reads the document to check. A prompt injection that plants an NPI passing Luhn would be saved.
 - **One Order per PDF.** A fax batching two patients becomes one Order with conflicting names.
 - **Files over 4.4 MB are refused,** because Vercel caps a request at 4.5 MB. Large phone scans can hit this.
-- **A correct but unusual value can't be cleared.** A real 121-year-old stays Flagged, because a Flag clears only when the value changes.
 - **Uploading the same PDF twice creates two Orders.**
 
 ## What I'd build next

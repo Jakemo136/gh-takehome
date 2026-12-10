@@ -135,3 +135,9 @@ def failed_fields(why: str) -> dict:
     """The five Fields of an Order whose extraction failed: all null, each Flagged saying why."""
     reason = f"Extraction failed because {why}. Read this value from the document."
     return {name: _flagged([], reason) for name in FIELD_NAMES}
+
+
+def user_field(name: str, value: str, occurrences: list[dict], today: date | None = None) -> dict:
+    """A Field a reviewer typed: only the Checks on that value can Flag it, never the document's Flags."""
+    reasons = checks.reasons(name, value, today or checks.utc_today())
+    return {"value": value, "source": "user", "flagged": bool(reasons), "reasons": reasons, "occurrences": occurrences}

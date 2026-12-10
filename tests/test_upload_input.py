@@ -1,6 +1,10 @@
 import io
 
+import anthropic
+import httpx2
+import pytest
 from anthropic.resources.beta.messages import Messages
+from anthropic.types import Message, TextBlock, Usage
 from pypdf import PdfReader, PdfWriter
 
 from tests.conftest import blank_pdf
@@ -93,3 +97,68 @@ def test_extraction_asks_for_refusal_fallbacks_and_fits_inside_vercels_300_secon
     assert call["fallbacks"] == "default"
     [anthropic_client] = clients
     assert anthropic_client.timeout * (anthropic_client.max_retries + 1) < 300
+
+
+ANTHROPIC_REQUEST = httpx2.Request("POST", "https://api.anthropic.com/v1/messages")
+
+
+def reply(content, stop_reason):
+    def create(self, **kwargs):
+        return Message(
+            id="msg_test",
+            type="message",
+            role="assistant",
+            model=kwargs["model"],
+            content=content,
+            stop_reason=stop_reason,
+            stop_sequence=None,
+            usage=Usage(input_tokens=1, output_tokens=1),
+        )
+
+    return create
+
+
+def raise_(error):
+    def create(self, **kwargs):
+        raise error
+
+    return create
+
+
+@pytest.mark.parametrize(
+    "claude_fails",
+    [
+        reply([], "refusal"),
+        reply([TextBlock(type="text", text='{"patient_name": "Marie Curie"}')], "end_turn"),
+        reply([TextBlock(type="text", text='{"patient_name": [')], "max_tokens"),
+        reply([], "end_turn"),
+        raise_(anthropic.APITimeoutError(request=ANTHROPIC_REQUEST)),
+        raise_(
+            anthropic.InternalServerError(
+                "Overloaded", response=httpx2.Response(529, request=ANTHROPIC_REQUEST), body=None
+            )
+        ),
+    ],
+    ids=["refusal", "fails-schema", "truncated", "no-text", "timeout", "api-error"],
+)
+def test_a_failed_extraction_saves_an_order_with_every_field_null_and_flagged(
+    client, login, claude, monkeypatch, claude_fails
+):
+    monkeypatch.setattr(Messages, "create", claude_fails)
+    headers = login()
+
+    response = send(client, headers, blank_pdf(pages=2))
+
+    assert response.status_code == 201
+    order = response.json()
+    assert order["page_count"] == 2
+    assert order["needs_review"] is True
+    assert len(order["fields"]) == 5
+    for field in order["fields"].values():
+        assert field["value"] is None
+        assert field["source"] is None
+        assert field["flagged"] is True
+        assert field["occurrences"] == []
+        [reason] = field["reasons"]
+        assert "extraction failed" in reason.lower()
+    assert client.get(f"/orders/{order['id']}", headers=headers).json() == order

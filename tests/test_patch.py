@@ -79,3 +79,11 @@ def test_an_unknown_field_or_empty_value_is_rejected(client, failed_order, body)
     headers, order = failed_order
 
     assert patch(client, headers, order, body).status_code == 422
+
+
+def test_the_docs_example_for_patch_sends_one_field_not_all_five(client):
+    schema = client.get("/openapi.json").json()
+
+    patch = schema["paths"]["/orders/{order_id}"]["patch"]
+    assert schema["components"]["schemas"]["FieldValues"]["examples"] == [{"patient_first_name": "Marie"}]
+    assert "only the Fields you change" in patch["description"]

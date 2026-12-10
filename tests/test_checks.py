@@ -31,9 +31,11 @@ def passing_extraction(**overrides):
 
 @pytest.fixture
 def order_from(login, upload, claude):
+    headers = login()
+
     def send(**overrides):
         claude.returns(passing_extraction(**overrides))
-        response = upload(login())
+        response = upload(headers)
         assert response.status_code == 201
         return response.json()
 

@@ -4,11 +4,11 @@
 
 **Blocked by:** 01, 02, 03, 04, 05, 06, 07
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] [Must] The agent session is exported and committed under `docs/sessions/` (the brief disqualifies without it)
-- [ ] [Must] The repo is public, and `.env` and the PDFs are not tracked
-- [ ] [Must] After the final deploy, the live URL passes `/health` and a sample upload round trip
-- [ ] [Should] The README follows `.claude/rules/writing.md`: install, what it does, how it works, config, decisions, Cut from MVP (every Later ticket item with its reason, plus NPPES first), Known gaps (the spec's six), what I'd build next
+- [x] [Must] The agent session is exported and committed under `docs/sessions/` (the brief disqualifies without it)
+- [x] [Must] The repo is public, and `.env` and the PDFs are not tracked
+- [x] [Must] After the final deploy, the live URL passes `/health` and a sample upload round trip
+- [x] [Should] The README follows `.claude/rules/writing.md`: install, what it does, how it works, config, decisions, Cut from MVP (every Later ticket item with its reason, plus NPPES first), Known gaps (the spec's six), what I'd build next
 - [ ] [Later] A frontend. Cut because the brief makes it optional and `/docs` covers auth and upload
 - [ ] [Later] Alembic migrations. Cut because `create_all` covers a schema that won't change before hand-in

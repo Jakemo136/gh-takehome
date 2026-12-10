@@ -18,6 +18,9 @@ from app.models import Order, User, utc_now
 
 router = APIRouter(prefix="/orders", tags=["orders"])
 
+# Vercel refuses request bodies over 4.5 MB at its edge, before the app runs.
+MAX_UPLOAD_BYTES = 4_400_000
+
 
 class OrderOut(BaseModel):
     id: uuid.UUID
@@ -62,7 +65,11 @@ def upload(
     user: User = Depends(current_user),
     session: Session = Depends(get_session),
 ):
-    pdf = file.file.read()
+    pdf = file.file.read(MAX_UPLOAD_BYTES + 1)
+    if len(pdf) > MAX_UPLOAD_BYTES:
+        raise HTTPException(
+            status.HTTP_413_CONTENT_TOO_LARGE, "The file is over 4.4 MB. Upload a smaller PDF."
+        )
     if not pdf.startswith(b"%PDF-"):
         raise HTTPException(status.HTTP_415_UNSUPPORTED_MEDIA_TYPE, "The file is not a PDF.")
     page_count = len(PdfReader(io.BytesIO(pdf)).pages)

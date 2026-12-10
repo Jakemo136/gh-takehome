@@ -99,3 +99,31 @@ def test_uploading_the_sample_logs_none_of_its_values_reasons_or_filename(
     logged = caplog.text.lower()
     for text in phi:
         assert text.lower() not in logged
+
+
+
+def test_a_failed_extraction_logs_its_failure_type(client, upload, claude, request_lines, monkeypatch):
+    from anthropic.resources.beta.messages import Messages as BetaMessages
+    from anthropic.types.beta import BetaMessage, BetaUsage
+
+    _, headers = register(client)
+
+    def refuse(self, **kwargs):
+        return BetaMessage(
+            id="msg_test",
+            type="message",
+            role="assistant",
+            model=kwargs["model"],
+            content=[],
+            stop_reason="refusal",
+            stop_sequence=None,
+            usage=BetaUsage(input_tokens=1, output_tokens=1),
+        )
+
+    monkeypatch.setattr(BetaMessages, "create", refuse)
+
+    response = upload(headers)
+
+    assert response.status_code == 201
+    [line] = [line for line in request_lines() if line["route"] == "/orders/upload"]
+    assert line["failure_type"] == "extraction_failed"

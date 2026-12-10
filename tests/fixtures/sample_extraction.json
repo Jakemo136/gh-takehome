@@ -1,0 +1,74 @@
+{
+  "patient_name": [
+    {
+      "text": "Marie Curie",
+      "label": "Patient Name and Address",
+      "page": 1,
+      "confidence": 0.97,
+      "confidence_note": null,
+      "first_name_labeled": null,
+      "last_name_labeled": null
+    },
+    {
+      "text": "Marie Curie",
+      "label": "Patient Name",
+      "page": 2,
+      "confidence": 0.97,
+      "confidence_note": null,
+      "first_name_labeled": null,
+      "last_name_labeled": null
+    },
+    {
+      "text": "Marie Curie",
+      "label": "Patient Name:",
+      "page": 2,
+      "confidence": 0.95,
+      "confidence_note": null,
+      "first_name_labeled": null,
+      "last_name_labeled": null
+    },
+    {
+      "text": "Marie Curie",
+      "label": "Patient Name:",
+      "page": 3,
+      "confidence": 0.95,
+      "confidence_note": null,
+      "first_name_labeled": null,
+      "last_name_labeled": null
+    }
+  ],
+  "patient_dob": [
+    {
+      "text": "12/05/1900",
+      "label": "Patient Date of Birth",
+      "page": 1,
+      "confidence": 0.96,
+      "confidence_note": null
+    },
+    {
+      "text": "12/05/1900",
+      "label": "DOB",
+      "page": 2,
+      "confidence": 0.96,
+      "confidence_note": null
+    }
+  ],
+  "ordering_provider_name": [
+    {
+      "text": "Arjun Raj D.P.M",
+      "label": "Prescriber Name and Address",
+      "page": 1,
+      "confidence": 0.95,
+      "confidence_note": null
+    }
+  ],
+  "ordering_provider_npi": [
+    {
+      "text": "9182734556",
+      "label": "Prescriber NPI:",
+      "page": 1,
+      "confidence": 0.96,
+      "confidence_note": null
+    }
+  ]
+}

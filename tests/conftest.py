@@ -1,8 +1,18 @@
+import io
+import json
 import os
+from pathlib import Path
 
 import psycopg
 import pytest
+from anthropic.resources.messages import Messages
+from anthropic.types import Message, TextBlock, Usage
 from fastapi.testclient import TestClient
+from pypdf import PdfWriter
+
+SAMPLE_EXTRACTION = json.loads(
+    (Path(__file__).parent / "fixtures" / "sample_extraction.json").read_text()
+)
 
 TEST_DATABASE_URL = os.environ.get(
     "TEST_DATABASE_URL",
@@ -44,3 +54,58 @@ def login(client):
         return {"Authorization": f"Bearer {token.json()['access_token']}"}
 
     return register_and_login
+
+
+class FakeClaude:
+    """Stands in for the Messages API. Replies with canned extraction JSON text."""
+
+    def __init__(self):
+        self.calls = []
+        self.reply_text = json.dumps(SAMPLE_EXTRACTION)
+
+    def returns(self, extraction):
+        self.reply_text = json.dumps(extraction)
+
+
+@pytest.fixture
+def claude(monkeypatch):
+    fake = FakeClaude()
+
+    def create(self, **kwargs):
+        fake.calls.append(kwargs)
+        return Message(
+            id="msg_test",
+            type="message",
+            role="assistant",
+            model=kwargs["model"],
+            content=[TextBlock(type="text", text=fake.reply_text)],
+            stop_reason="end_turn",
+            stop_sequence=None,
+            usage=Usage(input_tokens=1, output_tokens=1),
+        )
+
+    monkeypatch.setattr(Messages, "create", create)
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "test-key-not-a-real-key")
+    monkeypatch.delenv("EXTRACTION_EFFORT", raising=False)
+    return fake
+
+
+def blank_pdf(pages=3):
+    writer = PdfWriter()
+    for _ in range(pages):
+        writer.add_blank_page(width=612, height=792)
+    buffer = io.BytesIO()
+    writer.write(buffer)
+    return buffer.getvalue()
+
+
+@pytest.fixture
+def upload(client):
+    def send(headers, pdf=None, filename="order.pdf"):
+        return client.post(
+            "/orders/upload",
+            headers=headers,
+            files={"file": (filename, pdf or blank_pdf(), "application/pdf")},
+        )
+
+    return send

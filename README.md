@@ -54,7 +54,7 @@ On the sample fax, the five Fields come back like this:
 2. The PDF goes to `claude-opus-5-5` as a document, with a JSON schema as the required output. Claude returns every place each value appears, exactly as printed, with a 0 to 1 Confidence for each.
 3. Pydantic validates the reply against the same schema.
 4. Plain Python turns Occurrences into Fields. No Occurrence means null and Flagged. Occurrences that disagree mean null and Flagged, quoting each one. A patient name is split into first and last only where the document labels the parts.
-5. Deterministic Checks run on every value: NPI length, Luhn with the `80840` prefix and issued range; date of birth format, real calendar date, not in the future, age 120 or under. A failed Check Flags the Field with a Reason and leaves the value as printed.
+5. Deterministic Checks run on every value: NPI length, Luhn with the `80840` prefix and issued range; date of birth format, real calendar date, not in the future, age 120 or under. A failed Check Flags the Field with a Reason and leaves the value as printed. An Occurrence Claude scores under 0.7 Confidence Flags its Field too, with Claude's own note on what made it unsure as the Reason.
 6. The Order is saved with `needs_review` set when any Field is Flagged. If Claude refuses, times out or returns something invalid, the Order is still saved with all five Fields Flagged, so nothing uploaded disappears.
 
 ## Config
@@ -78,7 +78,6 @@ On the sample fax, the five Fields come back like this:
 ## Cut from MVP
 
 - **Format-aware agreement.** `12/5/1900` and `12/05/1900`, or "Dr. Arjun Raj" and "Arjun Raj D.P.M", count as a conflict and get Flagged. Cut for time, and it errs toward review, never toward a wrong value.
-- **Flags on low Confidence.** Every Occurrence carries Claude's Confidence, with a note when it is under 0.7, but nothing Flags on it yet. Cut for time.
 - **Re-checking after an edit.** PATCH replaces a value but keeps its Flags and Reasons and doesn't rerun the Checks. Cut for time.
 - **NPPES registry lookup.** It is the only way to catch a wrong NPI that passes every Check, and the first thing I'd add. Cut because it adds a network dependency.
 - **Storing the PDF for review.** Needs private blob storage and an authorized download route. Each Occurrence carries its page number meanwhile.

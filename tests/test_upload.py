@@ -16,9 +16,9 @@ def name_occurrence(text, first=None, last=None, label="Patient Name", page=1):
 def clean_extraction(**overrides):
     extraction = {
         "patient_name": [name_occurrence("Marie Curie", first="Marie", last="Curie")],
-        "patient_dob": [occurrence("12/05/1900", "DOB")],
+        "patient_dob": [occurrence("12/05/1950", "DOB")],
         "ordering_provider_name": [occurrence("Arjun Raj D.P.M", "Prescriber Name")],
-        "ordering_provider_npi": [occurrence("9182734556", "Prescriber NPI:")],
+        "ordering_provider_npi": [occurrence("1234567893", "Prescriber NPI:")],
     }
     return {**extraction, **overrides}
 
@@ -133,7 +133,7 @@ def test_a_field_with_no_occurrence_is_null_and_flagged(login, upload, claude):
 def test_occurrences_that_differ_leave_the_field_null_and_flagged_naming_each(login, upload, claude):
     claude.returns(
         clean_extraction(
-            patient_dob=[occurrence("12/05/1900", page=1), occurrence("12/06/1900", page=2)]
+            patient_dob=[occurrence("12/05/1950", page=1), occurrence("12/06/1950", page=2)]
         )
     )
 
@@ -142,5 +142,5 @@ def test_occurrences_that_differ_leave_the_field_null_and_flagged_naming_each(lo
     assert dob["value"] is None
     assert dob["flagged"] is True
     [reason] = dob["reasons"]
-    assert '"12/05/1900"' in reason
-    assert '"12/06/1900"' in reason
+    assert '"12/05/1950"' in reason
+    assert '"12/06/1950"' in reason

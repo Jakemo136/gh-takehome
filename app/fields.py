@@ -1,3 +1,6 @@
+from datetime import date
+
+from app import checks
 from app.extractor import Extraction, Occurrence
 
 FIELD_NAMES = {
@@ -9,28 +12,31 @@ FIELD_NAMES = {
 }
 
 
-def build_fields(extraction: Extraction) -> dict:
+def build_fields(extraction: Extraction, today: date | None = None) -> dict:
     """Turn an Extraction into the five Fields, each {value, source, flagged, reasons, occurrences}.
 
     Never guesses: a Field holds a value only when every Occurrence prints the same text.
     """
+    today = today or checks.utc_today()
+    first_names = [o.first_name_labeled for o in extraction.patient_name]
+    last_names = [o.last_name_labeled for o in extraction.patient_name]
     return {
-        "patient_first_name": _name_part(
-            "patient_first_name", extraction, [o.first_name_labeled for o in extraction.patient_name]
+        "patient_first_name": _name_part("patient_first_name", extraction, first_names, today),
+        "patient_last_name": _name_part("patient_last_name", extraction, last_names, today),
+        "patient_dob": _field(
+            "patient_dob", [o.text for o in extraction.patient_dob], _as_dicts(extraction.patient_dob), today
         ),
-        "patient_last_name": _name_part(
-            "patient_last_name", extraction, [o.last_name_labeled for o in extraction.patient_name]
-        ),
-        "patient_dob": _field("patient_dob", [o.text for o in extraction.patient_dob], _as_dicts(extraction.patient_dob)),
         "ordering_provider_name": _field(
             "ordering_provider_name",
             [o.text for o in extraction.ordering_provider_name],
             _as_dicts(extraction.ordering_provider_name),
+            today,
         ),
         "ordering_provider_npi": _field(
             "ordering_provider_npi",
             [o.text for o in extraction.ordering_provider_npi],
             _as_dicts(extraction.ordering_provider_npi),
+            today,
         ),
     }
 
@@ -39,26 +45,37 @@ def needs_review(fields: dict) -> bool:
     return any(field["flagged"] for field in fields.values())
 
 
-def _name_part(name: str, extraction: Extraction, labeled_parts: list[str | None]) -> dict:
+def _name_part(name: str, extraction: Extraction, labeled_parts: list[str | None], today: date) -> dict:
     """First and last name come only from parts the document labels; a full name is never split."""
     occurrences = _as_dicts(extraction.patient_name)
     labeled = [part for part in labeled_parts if part is not None]
     if labeled or not occurrences:
-        return _field(name, labeled, occurrences)
-    printed = _quoted(o["text"] for o in occurrences)
-    return _flagged(
+        return _field(name, labeled, occurrences, today)
+    texts = [o["text"] for o in occurrences]
+    unlabeled = _flagged(
         occurrences,
-        f"The document prints the patient name as {printed} and does not label which part "
+        f"The document prints the patient name as {_quoted(texts)} and does not label which part "
         "is the first name and which is the last.",
     )
+    return _checked(unlabeled, name, texts, today)
 
 
-def _field(name: str, texts: list[str], occurrences: list[dict]) -> dict:
+def _field(name: str, texts: list[str], occurrences: list[dict], today: date) -> dict:
     if not texts:
         return _flagged(occurrences, f"No {FIELD_NAMES[name]} was found in the document.")
     if len(set(texts)) > 1:
-        return _flagged(occurrences, f"The document shows different values for the {FIELD_NAMES[name]}: {_quoted(texts)}.")
-    return {"value": texts[0], "source": "document", "flagged": False, "reasons": [], "occurrences": occurrences}
+        field = _flagged(occurrences, f"The document shows different values for the {FIELD_NAMES[name]}: {_quoted(texts)}.")
+    else:
+        field = {"value": texts[0], "source": "document", "flagged": False, "reasons": [], "occurrences": occurrences}
+    return _checked(field, name, texts, today)
+
+
+def _checked(field: dict, name: str, texts: list[str], today: date) -> dict:
+    """Every Check runs on every distinct text, so a conflict that emptied the Field still shows a bad value."""
+    found = [reason for text in dict.fromkeys(texts) for reason in checks.reasons(name, text, today)]
+    if not found:
+        return field
+    return {**field, "flagged": True, "reasons": field["reasons"] + found}
 
 
 def _flagged(occurrences: list[dict], reason: str) -> dict:

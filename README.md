@@ -33,7 +33,7 @@ TEST_DATABASE_URL=postgresql+psycopg://postgres@localhost:5432/order_intake_test
 
 Try it at https://gh-takehome.vercel.app/docs:
 
-(Click "Try it" to interact with any endpoint)
+(Click "Try it out" to interact with any endpoint)
 1. `POST /auth/register` with an email and password.
 2. Click **Authorize** and log in with the same email and password.
 3. `POST /orders/upload` with a PDF. The response is the saved Order: five Fields, each with its value, whether it is Flagged, the Reasons, and every Occurrence Claude found with its page, label and Confidence.
@@ -86,6 +86,7 @@ On the sample fax, the five Fields come back like this:
 - **`POST /orders` with a JSON body.** Upload already creates Orders.
 - **A frontend.** The brief makes it optional, and `/docs` covers login and upload.
 - **Migrations.** `create_all` covers a schema that won't change before hand-in.
+- **A Codex code review.** It would've run concurrently at the last step but I missed it - cross-model-family reviews are very useful though.
 
 ## Known gaps
 

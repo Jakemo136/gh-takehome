@@ -2,7 +2,7 @@ import logging
 import re
 
 import pytest
-from anthropic.resources.messages import Messages
+from anthropic.resources.beta.messages import Messages
 
 
 @pytest.fixture
@@ -103,7 +103,6 @@ def test_uploading_the_sample_logs_none_of_its_values_reasons_or_filename(
 
 
 def test_a_failed_extraction_logs_its_failure_type(client, upload, claude, request_lines, monkeypatch):
-    from anthropic.resources.beta.messages import Messages as BetaMessages
     from anthropic.types.beta import BetaMessage, BetaUsage
 
     _, headers = register(client)
@@ -120,7 +119,7 @@ def test_a_failed_extraction_logs_its_failure_type(client, upload, claude, reque
             usage=BetaUsage(input_tokens=1, output_tokens=1),
         )
 
-    monkeypatch.setattr(BetaMessages, "create", refuse)
+    monkeypatch.setattr(Messages, "create", refuse)
 
     response = upload(headers)
 

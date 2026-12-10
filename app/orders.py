@@ -91,6 +91,7 @@ def upload(
         fields = build_fields(extract(pdf))
     except ExtractionFailed as failure:
         fields = failed_fields(str(failure))
+        request.state.failure_type = "extraction_failed"
     order = Order(
         owner_id=user.id,
         filename=file.filename,

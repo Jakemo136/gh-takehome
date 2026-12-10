@@ -1,17 +1,20 @@
+import copy
 import io
 import uuid
-from datetime import datetime
+from datetime import datetime, timezone
+from typing import Optional
 
-from fastapi import APIRouter, Depends, UploadFile, status
-from pydantic import BaseModel
+from fastapi import APIRouter, Depends, HTTPException, Query, UploadFile, status
+from pydantic import BaseModel, field_validator
 from pypdf import PdfReader
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.auth import current_user
 from app.db import get_session
 from app.extractor import extract
 from app.fields import build_fields, needs_review
-from app.models import Order, User
+from app.models import Order, User, utc_now
 
 router = APIRouter(prefix="/orders", tags=["orders"])
 
@@ -24,6 +27,33 @@ class OrderOut(BaseModel):
     created_at: datetime
     updated_at: datetime
     fields: dict
+
+    # Postgres hands timestamps back in the session's time zone, so the same
+    # instant would read differently on upload and on a later GET without this.
+    @field_validator("created_at", "updated_at")
+    @classmethod
+    def in_utc(cls, moment: datetime) -> datetime:
+        return moment.astimezone(timezone.utc)
+
+
+class FieldValues(BaseModel):
+    patient_first_name: Optional[str] = None
+    patient_last_name: Optional[str] = None
+    patient_dob: Optional[str] = None
+    ordering_provider_name: Optional[str] = None
+    ordering_provider_npi: Optional[str] = None
+
+
+def owned_order(
+    order_id: uuid.UUID,
+    user: User = Depends(current_user),
+    session: Session = Depends(get_session),
+) -> Order:
+    """Another User's Order is a 404, not a 403, so ids reveal nothing."""
+    order = session.scalar(select(Order).where(Order.id == order_id, Order.owner_id == user.id))
+    if order is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Order not found")
+    return order
 
 
 @router.post("/upload", status_code=status.HTTP_201_CREATED, response_model=OrderOut)
@@ -45,3 +75,46 @@ def upload(
     session.add(order)
     session.commit()
     return order
+
+
+@router.get("", response_model=list[OrderOut])
+def list_orders(
+    limit: int = Query(50, ge=1, le=100),
+    offset: int = Query(0, ge=0),
+    user: User = Depends(current_user),
+    session: Session = Depends(get_session),
+):
+    query = (
+        select(Order)
+        .where(Order.owner_id == user.id)
+        .order_by(Order.created_at.desc())
+        .limit(limit)
+        .offset(offset)
+    )
+    return session.scalars(query).all()
+
+
+@router.get("/{order_id}", response_model=OrderOut)
+def get_order(order: Order = Depends(owned_order)):
+    return order
+
+
+@router.patch("/{order_id}", response_model=OrderOut)
+def patch_order(
+    patch: FieldValues,
+    order: Order = Depends(owned_order),
+    session: Session = Depends(get_session),
+):
+    fields = copy.deepcopy(order.fields)
+    for name, value in patch.model_dump(exclude_none=True).items():
+        fields[name]["value"] = value
+    order.fields = fields
+    order.updated_at = utc_now()
+    session.commit()
+    return order
+
+
+@router.delete("/{order_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_order(order: Order = Depends(owned_order), session: Session = Depends(get_session)):
+    session.delete(order)
+    session.commit()

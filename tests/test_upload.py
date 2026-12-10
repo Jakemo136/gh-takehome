@@ -84,3 +84,63 @@ def test_upload_returns_the_sample_as_a_saved_order(login, upload, claude):
     assert fields["ordering_provider_npi"]["value"] == "9182734556"
     assert len(fields["ordering_provider_npi"]["occurrences"]) == 1
 
+
+def test_an_unlabeled_patient_name_leaves_first_and_last_null_and_flagged(login, upload, claude):
+    fields = upload(login()).json()["fields"]
+
+    for name_field in ("patient_first_name", "patient_last_name"):
+        field = fields[name_field]
+        assert field["value"] is None
+        assert field["source"] is None
+        assert field["flagged"] is True
+        [reason] = field["reasons"]
+        assert '"Marie Curie"' in reason
+        assert field["occurrences"][0] == {
+            "text": "Marie Curie",
+            "label": "Patient Name and Address",
+            "page": 1,
+            "confidence": 0.97,
+            "confidence_note": None,
+        }
+        assert len(field["occurrences"]) == 4
+
+
+def test_labeled_first_and_last_names_fill_the_name_fields(login, upload, claude):
+    claude.returns(clean_extraction())
+
+    order = upload(login()).json()
+
+    assert order["fields"]["patient_first_name"]["value"] == "Marie"
+    assert order["fields"]["patient_last_name"]["value"] == "Curie"
+    assert order["fields"]["patient_first_name"]["flagged"] is False
+    assert order["needs_review"] is False
+
+
+def test_a_field_with_no_occurrence_is_null_and_flagged(login, upload, claude):
+    claude.returns(clean_extraction(ordering_provider_npi=[]))
+
+    order = upload(login()).json()
+
+    npi = order["fields"]["ordering_provider_npi"]
+    assert npi["value"] is None
+    assert npi["source"] is None
+    assert npi["flagged"] is True
+    [reason] = npi["reasons"]
+    assert "NPI" in reason
+    assert order["needs_review"] is True
+
+
+def test_occurrences_that_differ_leave_the_field_null_and_flagged_naming_each(login, upload, claude):
+    claude.returns(
+        clean_extraction(
+            patient_dob=[occurrence("12/05/1900", page=1), occurrence("12/06/1900", page=2)]
+        )
+    )
+
+    dob = upload(login()).json()["fields"]["patient_dob"]
+
+    assert dob["value"] is None
+    assert dob["flagged"] is True
+    [reason] = dob["reasons"]
+    assert '"12/05/1900"' in reason
+    assert '"12/06/1900"' in reason

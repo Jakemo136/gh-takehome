@@ -10,18 +10,28 @@ FIELD_NAMES = {
 
 
 def build_fields(extraction: Extraction) -> dict:
-    """Turn an Extraction into the five Fields, each {value, source, flagged, reasons, occurrences}."""
-    name_occurrences = [_as_dict(o) for o in extraction.patient_name]
+    """Turn an Extraction into the five Fields, each {value, source, flagged, reasons, occurrences}.
+
+    Never guesses: a Field holds a value only when every Occurrence prints the same text.
+    """
     return {
-        "patient_first_name": _field(
-            "patient_first_name", [o.first_name_labeled for o in extraction.patient_name if o.first_name_labeled], name_occurrences
+        "patient_first_name": _name_part(
+            "patient_first_name", extraction, [o.first_name_labeled for o in extraction.patient_name]
         ),
-        "patient_last_name": _field(
-            "patient_last_name", [o.last_name_labeled for o in extraction.patient_name if o.last_name_labeled], name_occurrences
+        "patient_last_name": _name_part(
+            "patient_last_name", extraction, [o.last_name_labeled for o in extraction.patient_name]
         ),
-        "patient_dob": _from_occurrences("patient_dob", extraction.patient_dob),
-        "ordering_provider_name": _from_occurrences("ordering_provider_name", extraction.ordering_provider_name),
-        "ordering_provider_npi": _from_occurrences("ordering_provider_npi", extraction.ordering_provider_npi),
+        "patient_dob": _field("patient_dob", [o.text for o in extraction.patient_dob], _as_dicts(extraction.patient_dob)),
+        "ordering_provider_name": _field(
+            "ordering_provider_name",
+            [o.text for o in extraction.ordering_provider_name],
+            _as_dicts(extraction.ordering_provider_name),
+        ),
+        "ordering_provider_npi": _field(
+            "ordering_provider_npi",
+            [o.text for o in extraction.ordering_provider_npi],
+            _as_dicts(extraction.ordering_provider_npi),
+        ),
     }
 
 
@@ -29,13 +39,25 @@ def needs_review(fields: dict) -> bool:
     return any(field["flagged"] for field in fields.values())
 
 
-def _from_occurrences(name: str, occurrences: list[Occurrence]) -> dict:
-    return _field(name, [o.text for o in occurrences], [_as_dict(o) for o in occurrences])
+def _name_part(name: str, extraction: Extraction, labeled_parts: list[str | None]) -> dict:
+    """First and last name come only from parts the document labels; a full name is never split."""
+    occurrences = _as_dicts(extraction.patient_name)
+    labeled = [part for part in labeled_parts if part is not None]
+    if labeled or not occurrences:
+        return _field(name, labeled, occurrences)
+    printed = _quoted(o["text"] for o in occurrences)
+    return _flagged(
+        occurrences,
+        f"The document prints the patient name as {printed} and does not label which part "
+        "is the first name and which is the last.",
+    )
 
 
 def _field(name: str, texts: list[str], occurrences: list[dict]) -> dict:
     if not texts:
         return _flagged(occurrences, f"No {FIELD_NAMES[name]} was found in the document.")
+    if len(set(texts)) > 1:
+        return _flagged(occurrences, f"The document shows different values for the {FIELD_NAMES[name]}: {_quoted(texts)}.")
     return {"value": texts[0], "source": "document", "flagged": False, "reasons": [], "occurrences": occurrences}
 
 
@@ -43,5 +65,10 @@ def _flagged(occurrences: list[dict], reason: str) -> dict:
     return {"value": None, "source": None, "flagged": True, "reasons": [reason], "occurrences": occurrences}
 
 
-def _as_dict(occurrence: Occurrence) -> dict:
-    return occurrence.model_dump(include=set(Occurrence.model_fields))
+def _quoted(texts) -> str:
+    return ", ".join(f'"{text}"' for text in dict.fromkeys(texts))
+
+
+def _as_dicts(occurrences: list[Occurrence]) -> list[dict]:
+    """Drop the labeled name parts so every Occurrence has the API's five keys."""
+    return [o.model_dump(include=set(Occurrence.model_fields)) for o in occurrences]

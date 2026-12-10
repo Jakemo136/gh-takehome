@@ -4,10 +4,11 @@ from datetime import datetime, timedelta, timezone
 
 import bcrypt
 import jwt
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.security import OAuth2PasswordBearer, OAuth2PasswordRequestForm
 from pydantic import BaseModel, Field
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.db import get_session
@@ -45,7 +46,11 @@ def register(registration: Registration, session: Session = Depends(get_session)
     password_hash = bcrypt.hashpw(registration.password.encode(), bcrypt.gensalt()).decode()
     user = User(email=registration.email, password_hash=password_hash)
     session.add(user)
-    session.commit()
+    try:
+        session.commit()
+    except IntegrityError:
+        session.rollback()
+        raise HTTPException(status.HTTP_409_CONFLICT, "Email already registered")
     return RegisteredUser(id=str(user.id), email=user.email)
 
 
@@ -57,7 +62,9 @@ def login(form: OAuth2PasswordRequestForm = Depends(), session: Session = Depend
     return Token(access_token=issue_token(user), token_type="bearer")
 
 
-def current_user(token: str = Depends(bearer_token), session: Session = Depends(get_session)) -> User:
+def current_user(
+    request: Request, token: str = Depends(bearer_token), session: Session = Depends(get_session)
+) -> User:
     unauthorized = HTTPException(
         status.HTTP_401_UNAUTHORIZED, "Invalid or expired token", headers={"WWW-Authenticate": "Bearer"}
     )
@@ -68,4 +75,5 @@ def current_user(token: str = Depends(bearer_token), session: Session = Depends(
         raise unauthorized
     if user is None:
         raise unauthorized
+    request.state.user_id = str(user.id)
     return user

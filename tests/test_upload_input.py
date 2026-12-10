@@ -1,3 +1,7 @@
+import io
+
+from pypdf import PdfReader, PdfWriter
+
 from tests.conftest import blank_pdf
 
 
@@ -30,5 +34,40 @@ def test_a_file_over_4_4_mb_returns_413_with_a_plain_message_and_creates_no_orde
 
     assert response.status_code == 413
     assert "4.4 MB" in response.json()["detail"]
+    assert claude.calls == []
+    assert client.get("/orders", headers=headers).json() == []
+
+
+def encrypted(pdf, user_password):
+    writer = PdfWriter(clone_from=PdfReader(io.BytesIO(pdf)))
+    writer.encrypt(user_password=user_password, owner_password="owner-only", algorithm="RC4-128")
+    buffer = io.BytesIO()
+    writer.write(buffer)
+    return buffer.getvalue()
+
+
+def test_a_pdf_encrypted_with_an_empty_password_is_accepted(client, login, claude):
+    response = send(client, login(), encrypted(blank_pdf(pages=2), user_password=""))
+
+    assert response.status_code == 201
+    assert response.json()["page_count"] == 2
+
+
+def test_a_pdf_locked_with_a_real_password_returns_422_and_creates_no_order(client, login, claude):
+    headers = login()
+
+    response = send(client, headers, encrypted(blank_pdf(), user_password="secret"))
+
+    assert response.status_code == 422
+    assert claude.calls == []
+    assert client.get("/orders", headers=headers).json() == []
+
+
+def test_a_truncated_pdf_returns_422_and_creates_no_order(client, login, claude):
+    headers = login()
+
+    response = send(client, headers, blank_pdf()[:200])
+
+    assert response.status_code == 422
     assert claude.calls == []
     assert client.get("/orders", headers=headers).json() == []

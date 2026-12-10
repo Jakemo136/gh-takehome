@@ -1,3 +1,4 @@
+import re
 from datetime import date
 
 from app import checks
@@ -11,6 +12,9 @@ FIELD_NAMES = {
     "ordering_provider_npi": "ordering provider NPI",
 }
 
+HONORIFICS = {"dr", "mr", "mrs", "ms", "miss"}
+CREDENTIALS = {"md", "do", "dpm", "np", "pa", "rn", "aprn", "phd"}
+
 # Taken from GenHealth's fax-intake-routing skill. Claude's Confidence is uncalibrated.
 CONFIDENCE_THRESHOLD = 0.7
 
@@ -18,7 +22,8 @@ CONFIDENCE_THRESHOLD = 0.7
 def build_fields(extraction: Extraction, today: date | None = None) -> dict:
     """Turn an Extraction into the five Fields, each {value, source, flagged, reasons, occurrences}.
 
-    Never guesses: a Field holds a value only when every Occurrence prints the same text.
+    Never guesses: a Field holds a value only when every Occurrence agrees, and that value is
+    the first Occurrence's text as printed.
     """
     today = today or checks.utc_today()
     first_names = [o.first_name_labeled for o in extraction.patient_name]
@@ -66,11 +71,25 @@ def _name_part(name: str, extraction: Extraction, labeled_parts: list[str | None
 def _field(name: str, texts: list[str], occurrences: list[dict], today: date) -> dict:
     if not texts:
         return _flagged(occurrences, f"No {FIELD_NAMES[name]} was found in the document.")
-    if len(set(texts)) > 1:
+    if len({_comparison_key(name, text) for text in texts}) > 1:
         field = _flagged(occurrences, f"The document shows different values for the {FIELD_NAMES[name]}: {_quoted(texts)}.")
     else:
         field = {"value": texts[0], "source": "document", "flagged": False, "reasons": [], "occurrences": occurrences}
     return _checked(field, name, texts, today)
+
+
+def _comparison_key(name: str, text: str):
+    """What two printed texts must share to agree. Used only to compare, never stored."""
+    if name == "patient_dob":
+        return checks._read_dob(text) or text
+    if name == "ordering_provider_npi":
+        return checks._npi_digits(text)
+    words = re.findall(r"[^\W_]+", re.sub(r"['.\u2019]", "", text.lower()))
+    if words and words[0] in HONORIFICS:
+        words = words[1:]
+    while words and words[-1] in CREDENTIALS:
+        words = words[:-1]
+    return tuple(words)
 
 
 def _checked(field: dict, name: str, texts: list[str], today: date) -> dict:

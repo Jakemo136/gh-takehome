@@ -4,6 +4,7 @@ Each Check takes the text of one value and returns a Reason sentence, or None wh
 """
 
 import re
+import unicodedata
 from datetime import date, datetime, timezone
 from functools import partial
 
@@ -31,6 +32,9 @@ def utc_today() -> date:
 
 def reasons(field: str, text: str, today: date) -> list[str]:
     checks = {
+        "patient_first_name": [name_characters],
+        "patient_last_name": [name_characters],
+        "ordering_provider_name": [name_characters],
         "patient_dob": [
             dob_format,
             dob_real_date,
@@ -41,6 +45,14 @@ def reasons(field: str, text: str, today: date) -> list[str]:
         "ordering_provider_npi": [npi_length, npi_check_digit, npi_issued_range],
     }.get(field, [])
     return [reason for check in checks if (reason := check(text))]
+
+
+def name_characters(text: str) -> str | None:
+    # Combining marks count as letters so a decomposed accent (e plus U+0301) passes like a precomposed one.
+    allowed = all(c.isalpha() or unicodedata.category(c).startswith("M") or c in " -'\u2019." for c in text)
+    if not allowed:
+        return f'The name "{text}" contains characters other than letters, spaces, hyphens, apostrophes and periods.'
+    return None
 
 
 def dob_format(text: str) -> str | None:

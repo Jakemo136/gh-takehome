@@ -20,3 +20,15 @@ def test_a_text_file_named_pdf_returns_415_and_creates_no_order(client, login, c
     assert response.status_code == 415
     assert claude.calls == []
     assert client.get("/orders", headers=headers).json() == []
+
+
+def test_a_file_over_4_4_mb_returns_413_with_a_plain_message_and_creates_no_order(client, login, claude):
+    headers = login()
+    oversized = blank_pdf() + b"\n%" + b"x" * 4_400_000
+
+    response = send(client, headers, oversized)
+
+    assert response.status_code == 413
+    assert "4.4 MB" in response.json()["detail"]
+    assert claude.calls == []
+    assert client.get("/orders", headers=headers).json() == []

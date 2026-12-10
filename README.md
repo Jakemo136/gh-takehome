@@ -6,6 +6,8 @@ Live: https://gh-takehome.vercel.app/docs
 
 The hard part of this brief isn't reading a PDF. Claude does that well. It's what to do when the document is wrong, unclear or contradicts itself, which the sample does on purpose: the patient is 126 years old, the NPI fails its own check digit, and the signature is dated February 30th. This service never fixes a value and never fills one in. It saves what is printed, Flags anything that fails a Check or disagrees with itself, and says why in a plain sentence. A person decides what to do about it.
 
+**Agent session transcripts live in `docs/sessions`**
+
 ## Install
 
 You need Python 3.12 via [uv](https://docs.astral.sh/uv/), a Postgres database, and an Anthropic API key.

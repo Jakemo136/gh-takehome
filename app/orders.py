@@ -59,6 +59,19 @@ def owned_order(
     return order
 
 
+def count_pages(pdf: bytes) -> int:
+    """Open leniently so slightly malformed or empty-password EHR exports still count.
+
+    pypdf's defaults are already non-strict and try the empty password on an
+    encrypted file, so a file locked with a real password fails on its pages.
+    """
+    try:
+        return len(PdfReader(io.BytesIO(pdf), strict=False).pages)
+    # Malformed input surfaces as KeyError, ValueError and others, not only PdfReadError.
+    except Exception:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "The PDF's pages can't be read.")
+
+
 @router.post("/upload", status_code=status.HTTP_201_CREATED, response_model=OrderOut)
 def upload(
     file: UploadFile,
@@ -72,7 +85,7 @@ def upload(
         )
     if not pdf.startswith(b"%PDF-"):
         raise HTTPException(status.HTTP_415_UNSUPPORTED_MEDIA_TYPE, "The file is not a PDF.")
-    page_count = len(PdfReader(io.BytesIO(pdf)).pages)
+    page_count = count_pages(pdf)
     fields = build_fields(extract(pdf))
     order = Order(
         owner_id=user.id,

@@ -11,6 +11,9 @@ FIELD_NAMES = {
     "ordering_provider_npi": "ordering provider NPI",
 }
 
+# Taken from GenHealth's fax-intake-routing skill. Claude's Confidence is uncalibrated.
+CONFIDENCE_THRESHOLD = 0.7
+
 
 def build_fields(extraction: Extraction, today: date | None = None) -> dict:
     """Turn an Extraction into the five Fields, each {value, source, flagged, reasons, occurrences}.
@@ -73,9 +76,17 @@ def _field(name: str, texts: list[str], occurrences: list[dict], today: date) ->
 def _checked(field: dict, name: str, texts: list[str], today: date) -> dict:
     """Every Check runs on every distinct text, so a conflict that emptied the Field still shows a bad value."""
     found = [reason for text in dict.fromkeys(texts) for reason in checks.reasons(name, text, today)]
+    found += [_low_confidence_reason(o) for o in field["occurrences"] if o["confidence"] < CONFIDENCE_THRESHOLD]
     if not found:
         return field
     return {**field, "flagged": True, "reasons": field["reasons"] + found}
+
+
+def _low_confidence_reason(occurrence: dict) -> str:
+    return occurrence["confidence_note"] or (
+        f"Claude's confidence in reading \"{occurrence['text']}\" is {occurrence['confidence']}, "
+        f"under the {CONFIDENCE_THRESHOLD} review threshold."
+    )
 
 
 def _flagged(occurrences: list[dict], reason: str) -> dict:

@@ -2,7 +2,7 @@
 
 **What to build:** Two serverless cold starts against a fresh database both create the tables without one of them failing.
 
-**Blocked by:** None. Held until every spec ticket has merged, per the frontier rule for non-Must findings.
+**Blocked by:** None. Jake promoted it into frontier 3.
 
 **Status:** ready-for-agent
 

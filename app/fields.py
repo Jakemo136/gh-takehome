@@ -57,6 +57,16 @@ def _name_part(name: str, extraction: Extraction, labeled_parts: list[str | None
     """First and last name come only from parts the document labels; a full name is never split."""
     occurrences = _as_dicts(extraction.patient_name)
     labeled = [part for part in labeled_parts if part is not None]
+    is_labeled = [o.first_name_labeled is not None or o.last_name_labeled is not None for o in extraction.patient_name]
+    if any(is_labeled) and not all(is_labeled):
+        # Ticket 10: an unlabeled Occurrence's full name must match the labeled ones, or a
+        # different printed name would slip past while the labeled parts are saved clean.
+        texts = [o["text"] for o in occurrences]
+        if len({_comparison_key(name, text) for text in texts}) > 1:
+            disagreeing = _flagged(
+                occurrences, f"The document prints the patient name differently: {_quoted(texts)}."
+            )
+            return _checked(disagreeing, name, labeled, today)
     if labeled or not occurrences:
         return _field(name, labeled, occurrences, today)
     texts = [o["text"] for o in occurrences]

@@ -227,3 +227,29 @@ def test_an_ordering_provider_name_with_a_symbol_is_flagged(order_from):
     assert field["value"] == "Arjun Raj; MD"
     [reason] = field["reasons"]
     assert '"Arjun Raj; MD"' in reason
+
+
+def test_a_low_confidence_occurrence_flags_its_field_with_its_note_and_keeps_the_value(order_from):
+    unsure = {**occurrence("1234567893"), "confidence": 0.55, "confidence_note": "The fourth digit is smudged."}
+
+    order = order_from(ordering_provider_npi=[unsure])
+
+    field = order["fields"]["ordering_provider_npi"]
+    assert field["value"] == "1234567893"
+    assert field["flagged"] is True
+    assert field["reasons"] == ["The fourth digit is smudged."]
+    assert order["needs_review"] is True
+
+
+def test_a_low_confidence_occurrence_without_a_note_still_flags_its_field(order_from):
+    order = order_from(patient_dob=[{**occurrence("12/05/1950"), "confidence": 0.4}])
+
+    field = order["fields"]["patient_dob"]
+    assert field["flagged"] is True
+    assert field["reasons"] == ["Claude's confidence in reading \"12/05/1950\" is 0.4, under the 0.7 review threshold."]
+
+
+def test_confidence_of_exactly_0_7_does_not_flag(order_from):
+    order = order_from(ordering_provider_name=[{**occurrence("Arjun Raj D.P.M"), "confidence": 0.7}])
+
+    assert order["fields"]["ordering_provider_name"]["flagged"] is False

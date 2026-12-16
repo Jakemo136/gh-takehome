@@ -162,3 +162,22 @@ def test_a_failed_extraction_saves_an_order_with_every_field_null_and_flagged(
         [reason] = field["reasons"]
         assert "extraction failed" in reason.lower()
     assert client.get(f"/orders/{order['id']}", headers=headers).json() == order
+
+
+@pytest.mark.parametrize("key", [None, "", " "], ids=["unset", "empty", "whitespace"])
+def test_an_upload_without_an_api_key_returns_an_error_naming_the_key_and_creates_no_order(
+    client, login, claude, monkeypatch, caplog, key
+):
+    if key is None:
+        monkeypatch.delenv("ANTHROPIC_API_KEY")
+    else:
+        monkeypatch.setenv("ANTHROPIC_API_KEY", key)
+    headers = login()
+
+    response = send(client, headers, blank_pdf())
+
+    assert response.status_code == 500
+    assert "ANTHROPIC_API_KEY is missing or blank" in response.json()["detail"]
+    assert "failure_type=missing_api_key" in caplog.messages[-1]
+    assert claude.calls == []
+    assert client.get("/orders", headers=headers).json() == []

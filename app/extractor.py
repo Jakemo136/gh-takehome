@@ -53,12 +53,21 @@ class ExtractionFailed(Exception):
     """Claude gave no usable Extraction. The message says why in general terms, never with document content."""
 
 
+class MissingApiKey(Exception):
+    """ANTHROPIC_API_KEY is unset or blank, so no document can be read until the server is configured."""
+
+
 def extract(pdf: bytes) -> Extraction:
     """Send the PDF to Claude and return its Occurrences, validated against Extraction.
 
     Raises ExtractionFailed on a refusal that survives the fallback, a timeout,
-    an API error, or output that isn't a valid Extraction.
+    an API error, or output that isn't a valid Extraction. Raises MissingApiKey
+    before calling Claude when there is no key to call with.
     """
+    # The SDK raises a bare TypeError for this, or silently uses a login
+    # profile from the machine's home directory.
+    if not os.environ.get("ANTHROPIC_API_KEY", "").strip():
+        raise MissingApiKey
     client = anthropic.Anthropic(timeout=TIMEOUT_SECONDS, max_retries=MAX_RETRIES)
     try:
         response = client.beta.messages.create(

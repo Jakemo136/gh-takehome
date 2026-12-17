@@ -65,7 +65,7 @@ On the sample fax, the five Fields come back like this:
 
 | Variable | What it is |
 |---|---|
-| `ANTHROPIC_API_KEY` | Key for the extraction call |
+| `ANTHROPIC_API_KEY` | Key for the extraction call; without it an upload returns a 500 that names this variable and saves nothing |
 | `DATABASE_URL` | Postgres connection string. Neon's pooled URL in production |
 | `JWT_SECRET` | Signs the HS256 login tokens, which last 60 minutes |
 | `EXTRACTION_EFFORT` | Claude effort level. Defaults to `medium`, messy PDFs may necessitate `high` pending tests |

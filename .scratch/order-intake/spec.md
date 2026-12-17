@@ -164,7 +164,7 @@ class Extraction(BaseModel):
 | NPI | Passes Luhn with the 80840 prefix, on the digits |
 | NPI | First digit is 1 or 2, Reason says "outside the issued range", not "invalid" |
 
-**Extraction failure.** When Claude refuses, times out, or returns output that fails validation, the Order is still saved, with every Field null and Flagged. The Reason says extraction failed and why, in general terms. The response is a 201. The failure type goes to the logs, never content.
+**Extraction failure.** When Claude refuses, times out, or returns output that fails validation, the Order is still saved, with every Field null and Flagged. The Reason says extraction failed and why, in general terms. The response is a 201. The failure type goes to the logs, never content. A missing or blank `ANTHROPIC_API_KEY` is a server setup error, not an extraction failure: the upload returns a 500 whose message names the variable, and no Order is saved.
 
 **API contract.**
 
@@ -173,7 +173,7 @@ class Extraction(BaseModel):
 | `GET /health` | none | 200 `{"status": "ok"}` | |
 | `POST /auth/register` | none | 201, the User's id and email | 409 email taken, 422 bad input |
 | `POST /auth/login` | none, OAuth2 password form | 200 `{access_token, token_type}` | 401 |
-| `POST /orders/upload` | JWT | 201, the Order | 413 over 4.4 MB, 415 not a PDF, 422 pages can't be read |
+| `POST /orders/upload` | JWT | 201, the Order | 413 over 4.4 MB, 415 not a PDF, 422 pages can't be read, 500 `ANTHROPIC_API_KEY` missing or blank |
 | `GET /orders` | JWT | 200, own Orders newest first, `limit` and `offset` | |
 | `GET /orders/{id}` | JWT | 200, the Order | 404 missing or not owned |
 | `PATCH /orders/{id}` | JWT | 200, the Order | 404, 422 empty or unknown Field |
